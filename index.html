@@ -75,6 +75,26 @@
   .tray button.ghost{ color: var(--dim); border-color: transparent; }
 
   .loading-spinner{ text-align:center; padding: 30px; color: var(--dim); font-size: 13px; }
+
+  /* Toast Notification */
+  .toast {
+    position: fixed;
+    bottom: 100px; 
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(37, 211, 102, 0.95);
+    color: #000;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-weight: bold;
+    font-size: 14px;
+    z-index: 100;
+    opacity: 0;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    pointer-events: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-10px); }
 </style>
 </head>
 <body>
@@ -94,9 +114,12 @@
 <div class="tray">
   <span class="count" id="selCount">0 selected</span>
   <button class="ghost" id="clearBtn">Clear</button>
+  <button id="copyBtn">Copy Link(s)</button>
   <button id="zipBtn">.zip</button>
   <button class="primary" id="shareBtn">Share to WhatsApp</button>
 </div>
+
+<div id="toast" class="toast">Link copied!</div>
 
 <script>
 // ── CONFIG ────────────────────────────────────────────────────────────────
@@ -108,9 +131,8 @@ const STICKERS_PATH = 'stickers';
 const RAW_BASE = `https://raw.githubusercontent.com/${GH_USER}/${GH_REPO}/${GH_BRANCH}`;
 const TREE_API = `https://api.github.com/repos/${GH_USER}/${GH_REPO}/git/trees/${GH_BRANCH}?recursive=1`;
 
-// WhatsApp sticker requirements
-const STICKER_SIZE = 512;       // px, must be exactly 512x512
-const STICKER_MAX_BYTES = 100 * 1024; // aim under 100KB (hard cap ~500KB)
+const STICKER_SIZE = 512;       
+const STICKER_MAX_BYTES = 100 * 1024; 
 
 let allStickers = []; 
 let selected = new Map(); 
@@ -129,21 +151,52 @@ function encodeGitPath(path) {
     return path.split('/').map(encodeURIComponent).join('/');
 }
 
+// ── CLIPBOARD LOGIC ───────────────────────────────────────────────────────
+let toastTimeout;
+function showToast(message = 'Link copied!') {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast('Link copied to clipboard!');
+  } catch (err) {
+    // Fallback for older browsers or non-secure contexts
+    const textArea = document.createElement("textarea");
+    textArea.value = text;
+    textArea.style.position = "fixed";
+    textArea.style.opacity = "0";
+    document.body.appendChild(textArea);
+    textArea.select();
+    try {
+      document.execCommand('copy');
+      showToast('Link copied to clipboard!');
+    } catch (e) {
+      showToast('Failed to copy link.');
+    }
+    textArea.remove();
+  }
+}
+
+// ── DATA FETCHING ─────────────────────────────────────────────────────────
 async function loadIndex(){
   try{
     const res = await fetch(TREE_API);
     if (!res.ok) throw new Error(`GitHub API returned ${res.status}. Repo might be private.`);
     const data = await res.json();
-    
-    // Filter only images inside the stickers folder
+
     allStickers = data.tree
       .filter(item => item.type === 'blob' && item.path.startsWith(STICKERS_PATH + '/') && /\.(webp|png|jpe?g|gif)$/i.test(item.path))
       .map(item => {
         const parts = item.path.split('/'); 
         return { path: item.path, user: parts[1] || 'unsorted', name: parts[parts.length - 1] };
       });
-      
-    // Sort newest first
+
     allStickers.reverse(); 
 
     statusEl.textContent = `${allStickers.length} stickers from ${new Set(allStickers.map(s => s.user)).size} users`;
@@ -176,8 +229,7 @@ function renderPage(reset){
 function makeCard(sticker){
   const el = document.createElement('div');
   el.className = 'card' + (selected.has(sticker.path) ? ' selected' : '');
-  
-  // Apply encoding for special characters in folder names
+
   const safeUrl = `${RAW_BASE}/${encodeGitPath(sticker.path)}`;
 
   el.innerHTML = `
@@ -198,13 +250,19 @@ function makeCard(sticker){
       if (navigator.vibrate) navigator.vibrate(30);
     }, LONG_PRESS_MS);
   };
-  
+
   const cancelPress = (wasTap) => {
     if (pressTimer){
       clearTimeout(pressTimer);
       pressTimer = null;
-      if (wasTap && document.body.classList.contains('selecting')){
-        toggleSelect(sticker, el);
+      if (wasTap) {
+        // If in selection mode, tap toggles selection. 
+        // If NOT in selection mode, tap copies the direct link.
+        if (document.body.classList.contains('selecting')){
+          toggleSelect(sticker, el);
+        } else {
+          copyToClipboard(safeUrl);
+        }
       }
     }
   };
@@ -229,16 +287,24 @@ function toggleSelect(sticker, el){
   if (selected.size === 0) document.body.classList.remove('selecting');
 }
 
+// ── BUTTON LISTENERS ──────────────────────────────────────────────────────
 document.getElementById('clearBtn').addEventListener('click', () => {
   selected.clear();
   document.body.classList.remove('selecting');
   document.querySelectorAll('.card.selected').forEach(c => c.classList.remove('selected'));
+  selCountEl.textContent = `0 selected`;
+});
+
+document.getElementById('copyBtn').addEventListener('click', () => {
+  const items = [...selected.values()];
+  if (!items.length) return;
+  
+  // Create a list of raw URLs separated by a new line
+  const urls = items.map(s => `${RAW_BASE}/${encodeGitPath(s.path)}`).join('\n');
+  copyToClipboard(urls);
 });
 
 // ── STICKER CONVERSION ──────────────────────────────────────────────────
-// Loads an image blob, draws it centered/contained on a transparent 512x512
-// canvas, then re-encodes as WebP, compressing quality down until the file
-// fits under STICKER_MAX_BYTES (WhatsApp's sticker size requirements).
 function loadImageBitmapSafe(blob){
   if (window.createImageBitmap){
     return createImageBitmap(blob).catch(() => loadImageEl(blob));
@@ -268,10 +334,8 @@ async function convertToStickerWebp(blob, name){
   canvas.width = STICKER_SIZE;
   canvas.height = STICKER_SIZE;
   const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, STICKER_SIZE, STICKER_SIZE); // keep transparent bg
+  ctx.clearRect(0, 0, STICKER_SIZE, STICKER_SIZE); 
 
-  // Contain-fit: scale image to fit inside 512x512 without cropping,
-  // centered, preserving transparency and aspect ratio.
   const scale = Math.min(STICKER_SIZE / srcW, STICKER_SIZE / srcH);
   const drawW = srcW * scale;
   const drawH = srcH * scale;
@@ -279,9 +343,8 @@ async function convertToStickerWebp(blob, name){
   const dy = (STICKER_SIZE - drawH) / 2;
   ctx.drawImage(img, dx, dy, drawW, drawH);
 
-  if (img.close) img.close(); // free ImageBitmap memory if applicable
+  if (img.close) img.close(); 
 
-  // Try progressively lower quality until under size cap, or bail at a floor.
   let quality = 0.9;
   let outBlob = await canvasToBlob(canvas, 'image/webp', quality);
 
@@ -308,10 +371,10 @@ async function fetchAsStickerFile(sticker){
 document.getElementById('shareBtn').addEventListener('click', async () => {
   const items = [...selected.values()];
   if (items.length === 0) return;
-  
+
   const originalText = statusEl.textContent;
   statusEl.textContent = `Converting ${items.length} sticker(s)...`;
-  
+
   try{
     const files = [];
     for (const item of items){
@@ -350,6 +413,7 @@ async function downloadZipFiles(files){
   a.remove();
   URL.revokeObjectURL(url);
   statusEl.textContent = "Download complete.";
+  setTimeout(() => { statusEl.textContent = originalText; }, 3000);
 }
 
 document.getElementById('zipBtn').addEventListener('click', async () => {
