@@ -13,6 +13,7 @@
     --text: #eee;
     --dim: #8a938c;
     --accent: #25D366; /* WhatsApp Green */
+    --wa-dark: #1f2c34; /* WhatsApp Dark Theme Panel */
   }
   *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   body{
@@ -32,6 +33,52 @@
   }
   #search:focus{ outline: 1px solid var(--accent); }
   .status{ color: var(--dim); font-size: 12px; margin-top: 8px; }
+
+  /* NEW: WhatsApp Banner Styles */
+  .wa-banner {
+    background: var(--wa-dark);
+    border-bottom: 1px solid var(--line);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .wa-banner-content {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .wa-banner h2 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--accent);
+  }
+  .wa-banner p {
+    margin: 0;
+    font-size: 12px;
+    color: #aebac1;
+  }
+  .wa-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .wa-actions a, .wa-actions button {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    border-radius: 8px;
+    font-weight: bold;
+    font-size: 13px;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .btn-wa-open { background: var(--accent); color: #000; }
+  .btn-wa-copy { background: #2a3942; color: #fff; border: 1px solid #3b4a54 !important; }
 
   .grid{
     display:grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -84,15 +131,18 @@
     transform: translateX(-50%);
     background: rgba(37, 211, 102, 0.95);
     color: #000;
-    padding: 10px 20px;
+    padding: 12px 20px;
     border-radius: 20px;
     font-weight: bold;
-    font-size: 14px;
+    font-size: 13px;
+    text-align: center;
     z-index: 100;
     opacity: 0;
     transition: opacity 0.3s ease, transform 0.3s ease;
     pointer-events: none;
     box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    width: 80%;
+    max-width: 300px;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(-10px); }
 </style>
@@ -106,6 +156,25 @@
   </div>
   <div class="status" id="status">Loading archive from GitHub...</div>
 </header>
+
+<!-- NEW: WhatsApp Channel/Group Banner -->
+<div class="wa-banner">
+  <div class="wa-banner-content">
+    <h2>Join our WhatsApp Channel!</h2>
+    <p>If the button doesn't work, copy the link and paste it in your browser (Chrome/Safari) or directly in WhatsApp.</p>
+  </div>
+  <div class="wa-actions">
+    <!-- REPLACE THE HREF BELOW WITH YOUR ACTUAL CHANNEL OR GROUP LINK -->
+    <a href="https://whatsapp.com/channel/YOUR_CHANNEL_ID_HERE" class="btn-wa-open">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+      Open App
+    </a>
+    <button id="copyWaLinkBtn" class="btn-wa-copy">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+      Copy Link
+    </button>
+  </div>
+</div>
 
 <div class="grid" id="grid"></div>
 <div class="loading-spinner" id="spinner" style="display:none;">Loading more...</div>
@@ -158,15 +227,15 @@ function showToast(message = 'Link copied!') {
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => toast.classList.remove('show'), 2000);
+  toastTimeout = setTimeout(() => toast.classList.remove('show'), 3500); // Slightly longer for reading instructions
 }
 
-async function copyToClipboard(text) {
+async function copyToClipboard(text, customMessage = 'Link copied to clipboard!') {
   try {
     await navigator.clipboard.writeText(text);
-    showToast('Link copied to clipboard!');
+    showToast(customMessage);
   } catch (err) {
-    // Fallback for older browsers or non-secure contexts
+    // Fallback for older browsers or non-secure contexts (like some WebViews)
     const textArea = document.createElement("textarea");
     textArea.value = text;
     textArea.style.position = "fixed";
@@ -175,13 +244,20 @@ async function copyToClipboard(text) {
     textArea.select();
     try {
       document.execCommand('copy');
-      showToast('Link copied to clipboard!');
+      showToast(customMessage);
     } catch (e) {
-      showToast('Failed to copy link.');
+      showToast('Failed to copy link. Please long-press to copy.');
     }
     textArea.remove();
   }
 }
+
+// Handle Copy WhatsApp Channel Link
+document.getElementById('copyWaLinkBtn').addEventListener('click', () => {
+  // Grab the link from the "Open App" button
+  const waLink = document.querySelector('.btn-wa-open').href;
+  copyToClipboard(waLink, '✅ Copied! Paste in Chrome/Safari or the WhatsApp app to join.');
+});
 
 // ── DATA FETCHING ─────────────────────────────────────────────────────────
 async function loadIndex(){
@@ -256,12 +332,10 @@ function makeCard(sticker){
       clearTimeout(pressTimer);
       pressTimer = null;
       if (wasTap) {
-        // If in selection mode, tap toggles selection. 
-        // If NOT in selection mode, tap copies the direct link.
         if (document.body.classList.contains('selecting')){
           toggleSelect(sticker, el);
         } else {
-          copyToClipboard(safeUrl);
+          copyToClipboard(safeUrl, 'Sticker image link copied!');
         }
       }
     }
@@ -299,9 +373,8 @@ document.getElementById('copyBtn').addEventListener('click', () => {
   const items = [...selected.values()];
   if (!items.length) return;
   
-  // Create a list of raw URLs separated by a new line
   const urls = items.map(s => `${RAW_BASE}/${encodeGitPath(s.path)}`).join('\n');
-  copyToClipboard(urls);
+  copyToClipboard(urls, `${items.length} sticker link(s) copied!`);
 });
 
 // ── STICKER CONVERSION ──────────────────────────────────────────────────
